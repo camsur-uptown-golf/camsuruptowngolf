@@ -35,7 +35,7 @@ export default function StructuredData() {
     hasMap: "https://www.google.com/maps/search/?api=1&query=13.584308,123.253267",
     amenityFeature: [
       { "@type": "LocationFeatureSpecification", name: "18 holes, par 72", value: true },
-      { "@type": "LocationFeatureSpecification", name: "Clubhouse and rooftop bar", value: true },
+      /* Walang "Clubhouse" dito: konsepto pa lang ito (Dis 2026). Ibalik kapag tapos na. */
       { "@type": "LocationFeatureSpecification", name: "Course-side accommodations", value: true },
       { "@type": "LocationFeatureSpecification", name: "Online tee-time booking", value: true },
     ],

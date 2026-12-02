@@ -21,7 +21,7 @@ import { CLUB_PHONE, TRAVEL_ROUTES } from "@/lib/site-content";
 const ROUTES = TRAVEL_ROUTES;
 
 const ARRIVAL_NOTES = [
-  ["parking", "Parking", "Free on-site parking beside the clubhouse for guests and visitors."],
+  ["parking", "Parking", "Free on-site parking for guests and visitors."],
   ["shuttle", "Transfers", "Airport and hotel transfers can be arranged with 24 hours’ notice."],
 ] as const;
 

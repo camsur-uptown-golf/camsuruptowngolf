@@ -82,6 +82,8 @@ export default function ClubhouseArchitecturePage() {
               className="mx-auto mt-8 max-w-3xl border-l-2 border-[#98782f]/40 pl-6 text-base leading-8 text-[#03321b] sm:mt-10 sm:text-lg sm:leading-9"
             >
               {CLUBHOUSE_CLIENT_BRIEF}
+              {/* Sipi ito ng brief ng kliyente, hindi salita ng club. */}
+              <footer className="mt-3 text-sm leading-6 text-[#5d685f]">Client brief, VM·STUDIO zoning study, April 2026</footer>
             </blockquote>
 
             <div className="mt-12 grid gap-8 sm:mt-14 sm:grid-cols-3 sm:gap-10">

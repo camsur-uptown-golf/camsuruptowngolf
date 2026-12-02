@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { revealConfirmation } from "@/lib/reveal-confirmation";
 import { CALL_WINDOWS, CLUB_PHONE } from "@/lib/site-content";
 import { todayInManila } from "@/lib/weather";
@@ -16,7 +16,28 @@ import { todayInManila } from "@/lib/weather";
  * ang tawag (wala nang tanong na "best time to call").
  */
 
-const TYPES = ["Corporate event", "Golf tournament", "Wedding or celebration", "Group golf trip", "Something else"] as const;
+const TYPES = [
+  "Corporate event",
+  "Golf tournament",
+  "Wedding or celebration",
+  "Group golf trip",
+  "Package quote",
+  "Call back",
+  "Airport transfer",
+  "Something else",
+] as const;
+type InquiryType = (typeof TYPES)[number];
+
+/* Ang mga pindutang "Request a quote", "Request a call back", atbp. ay
+   pumupunta sa `/plan-your-visit?enquiry=<susi>#groups`. Binubuksan nito ang
+   nakatiklop na form at pinipili na ang tamang uri. */
+const ENQUIRY_PRESETS: Record<string, InquiryType> = {
+  quote: "Package quote",
+  callback: "Call back",
+  transfer: "Airport transfer",
+  events: "Corporate event",
+  tournament: "Golf tournament",
+};
 
 const FIELD =
   "w-full border border-[#03321b]/25 bg-white px-4 py-3 text-sm text-[#03321b] outline-none transition placeholder:text-[#6b766e] focus:border-[#2e5126] focus:ring-2 focus:ring-[#2e5126]/20";
@@ -30,6 +51,31 @@ export default function GroupInquiry() {
   const today = todayInManila();
   const [date, setDate] = useState("");
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [type, setType] = useState<InquiryType>(TYPES[0]);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    function openFromLink() {
+      if (window.location.hash !== "#groups") return;
+      const preset = ENQUIRY_PRESETS[new URLSearchParams(window.location.search).get("enquiry") ?? ""];
+      if (preset) setType(preset);
+      const details = formRef.current?.closest("details");
+      if (details && !details.open) details.open = true;
+      /* Hinihintay muna ang RouteScrollReset (ibinabalik nito sa itaas ang
+         pahina nang ~2 frame + 150 ms pagkalipat), saka mag-scroll sa form. */
+      window.clearTimeout(scrollTimer);
+      scrollTimer = window.setTimeout(() => {
+        document.getElementById("groups")?.scrollIntoView({ block: "start" });
+      }, 400);
+    }
+    let scrollTimer = 0;
+    openFromLink();
+    window.addEventListener("hashchange", openFromLink);
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.removeEventListener("hashchange", openFromLink);
+    };
+  }, []);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -71,7 +117,7 @@ export default function GroupInquiry() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mx-auto grid max-w-3xl gap-5 sm:grid-cols-2 sm:gap-x-6">
+    <form ref={formRef} onSubmit={handleSubmit} className="mx-auto grid max-w-3xl gap-5 sm:grid-cols-2 sm:gap-x-6">
       <div>
         <label className={LABEL} htmlFor="gi-first">
           First name
@@ -98,9 +144,9 @@ export default function GroupInquiry() {
       </div>
       <div>
         <label className={LABEL} htmlFor="gi-type">
-          Type of event
+          Type of enquiry
         </label>
-        <select id="gi-type" name="type" required defaultValue={TYPES[0]} className={`${FIELD} mt-2.5 appearance-none`}>
+        <select id="gi-type" name="type" required value={type} onChange={(event) => setType(event.target.value as InquiryType)} className={`${FIELD} mt-2.5 appearance-none`}>
           {TYPES.map((type) => (
             <option key={type}>{type}</option>
           ))}

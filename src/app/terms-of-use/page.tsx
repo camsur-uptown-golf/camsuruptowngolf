@@ -192,8 +192,8 @@ export default function TermsOfUsePage() {
                   </p>
                   <h2 className="mt-3 font-serif text-3xl font-medium tracking-[-0.04em]">Contact the Club.</h2>
                   <p className="mt-4 max-w-2xl text-sm leading-7 text-[#59665e]">
-                    For a website, booking, or data-related question, contact us by email or phone. You may also use the
-                    contact page for a longer message.
+                    For a website, booking, or data-related question, contact us by email or phone. For a longer message, use the
+                    enquiry form on the Plan your visit page.
                   </p>
                   <div className="mt-6 flex flex-wrap gap-3">
                     <a

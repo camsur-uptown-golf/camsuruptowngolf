@@ -48,7 +48,7 @@ const SECTIONS = [
     paragraphs: [
       "Information needed to handle your request may be accessed by authorised club personnel and the providers supporting website hosting, databases, email delivery, and booking or payment services. Those services may process information outside the Philippines, depending on their infrastructure.",
       "Online payments use the hosted checkout of PayMongo (GCash, Maya, GrabPay, card) or PayPal, whichever you choose. The website records payment references and status linked to the relevant booking or membership; card entry takes place with the payment provider. Google or Apple sign-in is used only when you select that option.",
-      "Course films use Wistia. After you accept optional features and start playback, the player connects to Wistia, which may process your network address, device information, cookies, and viewing activity under its own privacy policy. The site also requests weather for the club’s fixed location from Open-Meteo and delivers media through hosting and content-delivery services. It does not need your device’s precise location for the club forecast.",
+      "Videos on the site, including the homepage course film, are delivered by Cloudinary, a media hosting service. When a video loads, your browser connects to Cloudinary, which may process your network address and device information under its own privacy policy. The site also requests weather for the club’s fixed location from Open-Meteo and delivers media through hosting and content-delivery services. It does not need your device’s precise location for the club forecast.",
       "To understand how the website is used and how fast it loads, the site uses Vercel Web Analytics and Speed Insights. They count page views, referring sites, country, device type, and loading times without cookies and without identifying individual visitors.",
       "External maps, social platforms, and other CamSur websites have their own privacy practices. Your browser connects to those services when you follow their links. Information may also be disclosed where a lawful obligation or a valid legal request requires it.",
     ],
@@ -91,7 +91,7 @@ export default function PrivacyPolicyPage() {
             <p className="font-navigation text-[11px] font-bold uppercase tracking-[0.2em] text-[#e2c77a]">Your information, handled with care</p>
             <h1 className="mt-4 font-display text-[clamp(2.8rem,6vw,5.5rem)] font-medium leading-[0.95] tracking-[-0.05em]">Privacy Policy</h1>
             <p className="mx-auto mt-6 max-w-2xl text-sm leading-7 text-white/85 sm:text-base sm:leading-8">How we handle the information you share, the choices you control, and the ways you can reach us.</p>
-            <p className="mt-5 font-navigation text-[11px] font-semibold uppercase tracking-[0.16em] text-[#e2c77a]">Last updated November 11, 2026</p>
+            <p className="mt-5 font-navigation text-[11px] font-semibold uppercase tracking-[0.16em] text-[#e2c77a]">Last updated December 1, 2026</p>
           </div>
         </section>
         <Breadcrumbs />
@@ -124,7 +124,7 @@ export default function PrivacyPolicyPage() {
                           <div className="mt-5 space-y-4 text-sm leading-7 text-[#59665e] sm:text-base sm:leading-8">
                             {section.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
                             {section.id === "rights" ? <p>Read more about <a href="https://privacy.gov.ph/data-subject-rights/" target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-[#2e5126]">your rights from the National Privacy Commission</a>.</p> : null}
-                            {section.id === "providers" ? <p>Provider notices: <a href="https://wistia.com/privacy" target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-[#2e5126]">Wistia</a>, <a href="https://www.paymongo.com/privacy" target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-[#2e5126]">PayMongo</a> and <a href="https://www.paypal.com/ph/legalhub/paypal/privacy-full" target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-[#2e5126]">PayPal</a>.</p> : null}
+                            {section.id === "providers" ? <p>Provider notices: <a href="https://cloudinary.com/privacy" target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-[#2e5126]">Cloudinary</a>, <a href="https://www.paymongo.com/privacy" target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-[#2e5126]">PayMongo</a> and <a href="https://www.paypal.com/ph/legalhub/paypal/privacy-full" target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-[#2e5126]">PayPal</a>.</p> : null}
                           </div>
                         </div>
                       </div>

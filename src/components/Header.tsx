@@ -164,7 +164,11 @@ const SECTION_EXTRAS: Record<
 
 /* Temporary launch event for the Golf menu. Keep the date and availability
    here so the desktop and mobile cards cannot drift apart when the club
-   publishes the confirmed tournament calendar. */
+   publishes the confirmed tournament calendar.
+
+   Nakatago (1 Dis 2026): lumipas na ang 28 Nob at hindi pa kumpirmado ng club
+   ang event. Gawing `true` lang ulit kapag may totoong petsa na. */
+const SHOW_UPCOMING_TOURNAMENT = false;
 const UPCOMING_TOURNAMENT = {
   label: "CamSur Uptown Invitational",
   href: "/events#occasions",
@@ -1067,7 +1071,7 @@ export default function Header() {
                 </button>
               ) : null}
 
-              {mobileSubsection.slug === "golf" ? (
+              {SHOW_UPCOMING_TOURNAMENT && mobileSubsection.slug === "golf" ? (
                 <div className="mt-5 border-t border-white/12 pt-5">
                   <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#efd99b]">
                     Upcoming tournament
@@ -1702,7 +1706,7 @@ export default function Header() {
                       })}
                     </div>
 
-                    {activeSection.slug === "golf" && group.heading === "Competition" ? (
+                    {SHOW_UPCOMING_TOURNAMENT && activeSection.slug === "golf" && group.heading === "Competition" ? (
                       <Link
                         href={UPCOMING_TOURNAMENT.href}
                         onClick={closeDesktopMenu}

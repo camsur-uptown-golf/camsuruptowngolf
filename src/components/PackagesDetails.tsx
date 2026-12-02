@@ -186,7 +186,7 @@ function PackagesCta() {
           eyebrow="Request a quote"
           title="Send us your dates."
           text="Tell the club your dates, how many are playing, and which package is closest to what you want. You will get back a quote built around those three things."
-          primary={{ label: "Request a quote", href: "/plan-your-visit" }}
+          primary={{ label: "Request a quote", href: "/plan-your-visit?enquiry=quote#groups" }}
         />
       </div>
     </section>

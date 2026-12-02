@@ -91,7 +91,7 @@ export default function PackageItineraryPage({
               {tagline}
             </p>
             <div className="mt-8 flex flex-wrap justify-center gap-3">
-              <Link href="/plan-your-visit" className={GOLD_BUTTON}>
+              <Link href="/plan-your-visit?enquiry=quote#groups" className={GOLD_BUTTON}>
                 Request a quote
               </Link>
               <a
@@ -168,7 +168,7 @@ export default function PackageItineraryPage({
                 <p className="text-sm leading-6 text-white/70">
                   Rates on request, based on your dates, room type and group size.
                 </p>
-                <Link href="/plan-your-visit" className={`${GOLD_BUTTON} mt-5 w-full`}>
+                <Link href="/plan-your-visit?enquiry=quote#groups" className={`${GOLD_BUTTON} mt-5 w-full`}>
                   Request a quote
                 </Link>
               </div>
@@ -244,7 +244,7 @@ export default function PackageItineraryPage({
               eyebrow="Request a quote"
               title="Choose your dates. We’ll arrange the rest."
               text="Send us your preferred dates and group size, and our team will reply with availability and a tailored quote."
-              primary={{ label: "Request a quote", href: "/plan-your-visit" }}
+              primary={{ label: "Request a quote", href: "/plan-your-visit?enquiry=quote#groups" }}
               secondary={{ label: "Compare packages", href: "/packages" }}
             />
           </div>

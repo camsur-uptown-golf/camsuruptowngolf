@@ -39,8 +39,23 @@ function topicId(title: string) {
 }
 
 export default function FaqPage() {
+  /* FAQPage structured data: para mabasa ng Google ang mga tanong at sagot
+     bilang FAQ. Galing sa parehong FAQ_GROUPS na ipinapakita sa pahina. */
+  const faqJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: FAQ_GROUPS.flatMap((group) =>
+      group.faqs.map((faq) => ({
+        "@type": "Question",
+        name: faq.question,
+        acceptedAnswer: { "@type": "Answer", text: faq.answer },
+      })),
+    ),
+  };
+
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }} />
       <main id="main-content" tabIndex={-1}>
         <ScrollMotion />
 
@@ -163,7 +178,7 @@ export default function FaqPage() {
               eyebrow="Still deciding"
               title="Ask the club directly."
               text="Tell the team your dates and how many are playing, and they will come back with the answer and a quote built around those two things."
-              primary={{ label: "Request a call back", href: "/plan-your-visit" }}
+              primary={{ label: "Request a call back", href: "/plan-your-visit?enquiry=callback#groups" }}
               secondary={{ label: CLUB_PHONE.label, href: CLUB_PHONE.href }}
             />
           </div>

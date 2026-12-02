@@ -72,7 +72,7 @@ export default async function ClubhouseSpacePage({ params }: { params: Promise<{
             aria-hidden="true"
           />
           <div className={`${CONTAINER} pb-12 pt-56 [text-shadow:0_1px_2px_rgba(0,0,0,0.85),0_2px_14px_rgba(0,0,0,0.55)] sm:pb-16`}>
-            <p className={`${EYEBROW} text-[#f0d98f]`}>{space.floor}</p>
+            <p className={`${EYEBROW} text-[#f0d98f]`}>{space.floor} · Concept</p>
             {/* Word-by-word na pagpasok sa pag-load (HeroWords). */}
             <h1 className="mt-3 max-w-4xl font-display text-[clamp(2.75rem,6vw,5.5rem)] font-medium leading-[0.95] tracking-[-0.05em]">
               <HeroWords text={space.name} />

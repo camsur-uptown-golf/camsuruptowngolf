@@ -68,7 +68,7 @@ const SECTION_TITLE = "mt-3 font-display text-[clamp(2.25rem,4vw,3.75rem)] font-
 
 const GOOD_TO_KNOW = [
   { label: "Getting here", text: "Driving times from Naga Airport, Naga City, and Legazpi.", href: "/getting-here", icon: "M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z M12 12.3a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6Z" },
-  { label: "FAQs", text: "Rates, dress code, caddies, cancellations, and more.", href: "/faq", icon: "M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14 M12 17.5h.01 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" },
+  { label: "FAQs", text: "Rates, dress code, caddies, weather, and more.", href: "/faq", icon: "M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14 M12 17.5h.01 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" },
   { label: "Call the club", text: CLUB_PHONE.label, href: CLUB_PHONE.href, icon: "M6.5 3.5 9 4l1 3-1.8 1.4a12 12 0 0 0 5.4 5.4L15 12l3 1 .5 2.5A2 2 0 0 1 16.4 18 13 13 0 0 1 6 7.6 2 2 0 0 1 6.5 3.5Z" },
   { label: "Email", text: CLUB_EMAIL.label, href: CLUB_EMAIL.href, icon: "M3 6.5h18v11H3z M3.5 7l8.5 6 8.5-6" },
 ];

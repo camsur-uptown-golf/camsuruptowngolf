@@ -80,7 +80,7 @@ export const ARRIVAL_NOTES = [
   {
     icon: "parking",
     title: "Parking",
-    note: "Free on-site parking beside the clubhouse for guests and visitors. No pass or registration needed.",
+    note: "Free on-site parking for guests and visitors. No pass or registration needed.",
   },
   {
     icon: "shuttle",

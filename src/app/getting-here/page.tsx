@@ -164,7 +164,7 @@ export default function GettingHerePage() {
               title="Where to point the driver."
               text="CamSur Uptown Golf, San Jose, Pili, Camarines Sur 4418. Driving yourself and unsure at the turn, or landing and want to be met? Call the club and they will talk you in or send a transfer."
               primary={{ label: `Call ${CLUB_PHONE.label}`, href: CLUB_PHONE.href }}
-              secondary={{ label: "Arrange a transfer", href: "/plan-your-visit" }}
+              secondary={{ label: "Arrange a transfer", href: "/plan-your-visit?enquiry=transfer#groups" }}
             />
           </div>
         </section>

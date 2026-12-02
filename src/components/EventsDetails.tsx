@@ -154,7 +154,7 @@ function EventsCta() {
           eyebrow="Plan an event"
           title="Tell us the occasion."
           text="Send your date, your group size, and the kind of day you have in mind. The club team will come back with what the course and clubhouse can do around it."
-          primary={{ label: "Enquire about events", href: "/plan-your-visit" }}
+          primary={{ label: "Enquire about events", href: "/plan-your-visit?enquiry=events#groups" }}
         />
       </div>
     </section>

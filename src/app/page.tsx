@@ -53,11 +53,11 @@ function Hero() {
     <section id="top" className="hero-recede sticky top-0 isolate h-svh min-h-[680px] overflow-hidden bg-[#061a11] text-white">
       <HeroVideo />
       <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-        {/* Bahagyang pinagaan (Nob 2026): 0.68→0.50 sa kaliwa, 0.24→0.16 sa gitna,
-            0.42→0.30 sa itaas, 0.72→0.56 sa ibaba — mas maliwanag ang video pero
-            nababasa pa rin ang menu at ang stats. */}
-        <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(2,16,10,0.50)_0%,rgba(2,16,10,0.16)_48%,rgba(2,16,10,0.04)_72%)]" />
-        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(2,14,9,0.30)_0%,transparent_30%,transparent_58%,rgba(2,16,10,0.56)_100%)]" />
+        {/* Pinagaan pa (27 Nob 2026, bagong Cloudinary video): kaliwa 0.50→0.30,
+            gitna 0.16→0.06, kanan 0.04→0; itaas 0.30→0.22, ibaba 0.56→0.40.
+            Sapat pa rin para mabasa ang menu at ang stats sa ibaba. */}
+        <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(2,16,10,0.30)_0%,rgba(2,16,10,0.06)_48%,transparent_72%)]" />
+        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(2,14,9,0.22)_0%,transparent_26%,transparent_62%,rgba(2,16,10,0.40)_100%)]" />
       </div>
       <CourseSnapshot />
     </section>

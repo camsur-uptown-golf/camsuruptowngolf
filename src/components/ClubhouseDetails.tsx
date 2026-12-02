@@ -49,6 +49,11 @@ export default function ClubhouseDetails() {
           <h2 data-reveal="up" className={`${SECTION_TITLE} mx-auto max-w-4xl text-balance text-center`}>
             {`${roomCountWord()} ways to experience the clubhouse.`}
           </h2>
+          {/* Konsepto pa lang ang clubhouse (VM·STUDIO, Hun 2026) — sinasabi
+              ito nang malinaw para hindi akalaing tapos na ang gusali. */}
+          <p data-reveal="up" className="mx-auto mt-4 max-w-2xl text-center text-sm leading-7 text-[#5d685f]">
+            Concept design by VM·STUDIO. The clubhouse is not built yet, so rooms, areas and finishes may change.
+          </p>
         </div>
       </section>
 
