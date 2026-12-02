@@ -1,4 +1,5 @@
 import Image from "next/image";
+import HoleHeroImage from "@/components/HoleHeroImage";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -76,25 +77,7 @@ export default async function HolePage({ params }: { params: Promise<{ hole: str
         {/* 620px (dating 660px): wala nang title sa hero, larawan na lang —
             kita ang lapag, at kaunting langit sa itaas. */}
         <section id="top" className="relative isolate min-h-[460px] overflow-hidden bg-[#071d13] text-white sm:min-h-[620px]">
-          <Image
-            src={concept.image}
-            alt=""
-            fill
-            quality={85}
-            preload
-            /* sync: sa `async` (default ng next/image) ay paminsan-minsang
-               hindi ipinipinta ng Chrome ang larawan matapos itong ma-decode —
-               nananatiling madilim na berde ang hero hanggang mag-scroll. */
-            decoding="sync"
-            sizes="100vw"
-            /* Nakatutok sa pinakaibaba ng larawan: lapag ang nakikita —
-               fairway, green at tubig — halos walang langit.
-               z-0, hindi negatibo: sa -z-20 ay paminsan-minsang hindi
-               ipinipinta ng Chrome ang larawan (madilim na berde lang ang
-               hero ng hole 1). Nasa ibabaw pa rin ang FairwayDivider dahil
-               mas huli ito sa DOM. */
-            className="z-0 object-cover object-bottom"
-          />
+          <HoleHeroImage src={concept.image} />
           {/* Walang madilim na overlay (gradient/shadow) sa ibabaw ng larawan:
               buo at maliwanag ang aerial ng butas sa lahat ng 18 pahina. */}
           {/* Dapat eksaktong katumbas ng #aerial-study sa ibaba — kahit
