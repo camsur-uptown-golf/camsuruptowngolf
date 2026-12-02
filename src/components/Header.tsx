@@ -24,6 +24,7 @@ const NAV_KEYS: Record<string, TranslationKey> = {
   accommodations: "nav.accommodations",
 };
 import { VILLA_DEL_REY_STAYS } from "@/lib/villa-del-rey";
+import { mediaUrl } from "@/lib/media";
 
 /* Galing na sa site-content: apat na kopya dati ng parehong placeholder. */
 const { label: PHONE_LABEL, href: PHONE_HREF } = CLUB_PHONE;
@@ -1404,7 +1405,7 @@ export default function Header() {
                       naka-hover na facility, ang larawan nito ang lumalabas. */}
                   {activeSection.slug === "experiences" && !hoveredExtra && (previewImage ?? activeSection.image) === activeSection.image ? (
                     <video
-                      src="/experiences/experiences-hero-720.mp4"
+                      src={mediaUrl("/experiences/experiences-hero-720.mp4")}
                       poster="/experiences/experiences-hero-poster.jpg"
                       autoPlay
                       muted

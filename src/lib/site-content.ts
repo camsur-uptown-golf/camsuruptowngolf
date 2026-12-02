@@ -1,5 +1,6 @@
 import { CLUBHOUSE_SPACES } from "@/lib/clubhouse";
 import { HOLE_PROFILES } from "@/lib/course-holes";
+import { mediaUrl } from "@/lib/media";
 
 /**
  * Mga oras ng pagtawag sa "request a call back".
@@ -181,7 +182,8 @@ export const FAQ_GROUPS = [
  * Cloudinary as `golf_club_new_video_1080p` (1920×1080, 24fps, 92s, same
  * scene timing as the previous edit). Cloudinary transcodes the web copies:
  * `ac_none` drops the audio (the hero is muted), `q_auto` picks the bitrate,
- * `w_1280` makes the phone copy (~18 MB; desktop ~31 MB).
+ * The phone copy is `w_960,q_auto:eco` (~7 MB, was ~16 MB at w_1280) so it is
+ * light on mobile data; desktop stays `q_auto` (~29 MB).
  * The master is 1080p, so there is no separate Retina/2560 copy.
  */
 const CLOUDINARY_VIDEO = "https://res.cloudinary.com/ypqgyrbc/video/upload";
@@ -192,7 +194,7 @@ export const TEASER_VIDEO = `${CLOUDINARY_VIDEO}/q_auto,vc_h264,ac_none/${HERO_P
 /** Mobile and desktop sources from the same edit/timeline. */
 export const TEASER_VIDEO_SOURCES = {
   desktop: TEASER_VIDEO,
-  mobile: `${CLOUDINARY_VIDEO}/w_1280,q_auto,vc_h264,ac_none/${HERO_PUBLIC_ID}.mp4`,
+  mobile: `${CLOUDINARY_VIDEO}/w_960,q_auto:eco,vc_h264,ac_none/${HERO_PUBLIC_ID}.mp4`,
 } as const;
 
 /** Poster: the new edit's opening flag shot (first frame, from Cloudinary). */
@@ -362,12 +364,12 @@ export const COURSE_PAGES = Array.from({ length: 18 }, (_, index) => {
        saan ang title ng card na ang nagsasabi ng butas. H.264 60fps din:
        1920 sa desktop, 1280 sa cellphone. */
     flyover: {
-      desktop: `/golf/flyovers/hole-${String(hole).padStart(2, "0")}-1920.mp4?v=small-logo-2027`,
-      mobile: `/golf/flyovers/hole-${String(hole).padStart(2, "0")}-1280.mp4?v=small-logo-2027`,
-      poster: `/golf/flyovers/hole-${String(hole).padStart(2, "0")}-poster.jpg?v=small-logo-2027`,
+      desktop: mediaUrl(`/golf/flyovers/hole-${String(hole).padStart(2, "0")}-1920.mp4?v=small-logo-2027`),
+      mobile: mediaUrl(`/golf/flyovers/hole-${String(hole).padStart(2, "0")}-1280.mp4?v=small-logo-2027`),
+      poster: mediaUrl(`/golf/flyovers/hole-${String(hole).padStart(2, "0")}-poster.jpg?v=small-logo-2027`),
       clear: {
-        desktop: `/golf/flyovers/hole-${String(hole).padStart(2, "0")}-clear-1920.mp4`,
-        mobile: `/golf/flyovers/hole-${String(hole).padStart(2, "0")}-clear-1280.mp4`,
+        desktop: mediaUrl(`/golf/flyovers/hole-${String(hole).padStart(2, "0")}-clear-1920.mp4`),
+        mobile: mediaUrl(`/golf/flyovers/hole-${String(hole).padStart(2, "0")}-clear-1280.mp4`),
       },
     },
     title: COURSE_HEADLINE,

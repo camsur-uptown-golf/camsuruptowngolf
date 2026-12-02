@@ -18,6 +18,7 @@ import ScrollMotion from "@/components/ScrollMotion";
 import HeroRevealMotion from "@/components/HeroRevealMotion";
 import { EDITORIAL_SECTION, EditorialHeading, Shell, delay } from "@/components/EditorialKit";
 import { ACCOMMODATIONS, CLUB_PHONE, SITE_SECTIONS } from "@/lib/site-content";
+import { mediaUrl } from "@/lib/media";
 import Tr from "@/components/Tr";
 
 export const dynamicParams = false;
@@ -160,8 +161,8 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
               tabIndex={-1}
               className="absolute inset-0 -z-20 h-full w-full object-cover"
             >
-              <source src="/clubhouse/clubhouse-hero-1280.mp4" type="video/mp4" media="(max-width: 767px)" />
-              <source src="/clubhouse/clubhouse-hero-1920.mp4" type="video/mp4" />
+              <source src={mediaUrl("/clubhouse/clubhouse-hero-1280.mp4")} type="video/mp4" media="(max-width: 767px)" />
+              <source src={mediaUrl("/clubhouse/clubhouse-hero-1920.mp4")} type="video/mp4" />
             </video>
           ) : null}
           {/* Experiences: background video sa ibabaw ng larawan (lokal na MP4,
@@ -170,7 +171,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
               kailangan ng browser bago payagan ang autoplay. */}
           {isExperiences ? (
             <video
-              src="/experiences/experiences-hero.mp4"
+              src={mediaUrl("/experiences/experiences-hero.mp4")}
               poster="/experiences/experiences-hero-poster.jpg"
               autoPlay
               muted
