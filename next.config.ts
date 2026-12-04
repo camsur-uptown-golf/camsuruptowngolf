@@ -23,7 +23,11 @@ const nextConfig: NextConfig = {
   /* Ang `process.cwd()` sa db.ts (lokal na SQLite sa data/) ay nagpapasama sa
      BUONG proyekto sa bawat server function — ~780 MB na may mga video, lampas
      sa 250 MB na limit ng Vercel ("Error" pagkatapos ng "Deploying outputs").
-     Walang server code na nagbabasa ng mga ito; ang public/ ay sa CDN. */
+     Walang server code na nagbabasa ng mga ito; ang public/ ay sa CDN.
+     PANSIN: pa-substring ang pagtutugma ng Next dito, kaya huwag gumamit ng
+     maikli/karaniwang pangalan. Ang dating "data/**" ay tumama sa
+     node_modules/gcp-metadata/ (kailangan ng Firebase) at nag-500 ang lahat
+     ng API sa Vercel (4 Dis 2026). Ang data/ at scripts/ ay wala naman sa git. */
   outputFileTracingExcludes: {
     "/**": [
       "public/**/*",
@@ -35,8 +39,6 @@ const nextConfig: NextConfig = {
       "reports/**/*",
       "research_notes/**/*",
       "docs/**/*",
-      "scripts/**/*",
-      "data/**/*",
     ],
   },
   images: {
