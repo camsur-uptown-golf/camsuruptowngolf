@@ -178,27 +178,21 @@ export const FAQ_GROUPS = [
 ] as const;
 
 /**
- * Homepage hero: "golf club new video.mp4", supplied 27 Nov 2026 and hosted on
- * Cloudinary as `golf_club_new_video_1080p` (1920×1080, 24fps, 92s, same
- * scene timing as the previous edit). Cloudinary transcodes the web copies:
- * `ac_none` drops the audio (the hero is muted), `q_auto` picks the bitrate,
- * The phone copy is `w_960,q_auto:eco` (~7 MB, was ~16 MB at w_1280) so it is
- * light on mobile data; desktop stays `q_auto` (~29 MB).
- * The master is 1080p, so there is no separate Retina/2560 copy.
+ * Homepage hero (default kapag walang aktibong video sa admin): ang 4K master,
+ * lahat nasa AWS S3 — wala nang Cloudinary (4 Dis 2026).
+ *
+ * - desktop `hero/file-2027-4K.mp4`: 3840×2160 60fps H.264 ~17.5 Mbps (~193 MB),
+ *   remux lang (walang audio), walang re-encode.
+ * - mobile `hero/file-2027-960.mp4`: 960×540 30fps, ~0.8 Mbps (~9 MB) para
+ *   magaan sa mobile data. Galing sa parehong master, kaya pareho ang timing.
+ * - poster `hero/file-2027-poster.jpg`: unang frame, 1920 ang lapad.
  */
-const CLOUDINARY_VIDEO = "https://res.cloudinary.com/ypqgyrbc/video/upload";
-const HERO_PUBLIC_ID = "golf_club_new_video_1080p";
-
-export const TEASER_VIDEO = `${CLOUDINARY_VIDEO}/q_auto,vc_h264,ac_none/${HERO_PUBLIC_ID}.mp4`;
-
-/** Mobile and desktop sources from the same edit/timeline. */
 export const TEASER_VIDEO_SOURCES = {
-  desktop: TEASER_VIDEO,
-  mobile: `${CLOUDINARY_VIDEO}/w_960,q_auto:eco,vc_h264,ac_none/${HERO_PUBLIC_ID}.mp4`,
+  desktop: mediaUrl("/hero/file-2027-4K.mp4"),
+  mobile: mediaUrl("/hero/file-2027-960.mp4"),
 } as const;
 
-/** Poster: the new edit's opening flag shot (first frame, from Cloudinary). */
-export const TEASER_POSTER = `${CLOUDINARY_VIDEO}/so_0,w_1920,q_auto/${HERO_PUBLIC_ID}.jpg`;
+export const TEASER_POSTER = mediaUrl("/hero/file-2027-poster.jpg");
 
 export const CONCEPTS = [
   {

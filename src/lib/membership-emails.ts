@@ -2,7 +2,7 @@ import { after } from "next/server";
 import { sendMail } from "@/lib/mailer";
 import type { MembershipPayment } from "@/lib/membership-db";
 import { findPlan, formatPeso } from "@/lib/membership-plans";
-import { membersConnection } from "@/lib/members-db";
+import { memberRow } from "@/lib/members-db";
 import { CLUB_EMAIL, CLUB_PHONE } from "@/lib/site-content";
 import { siteUrl } from "@/lib/site-url";
 
@@ -18,8 +18,7 @@ const longDate = (date: string) =>
   new Date(`${date}T00:00:00+08:00`).toLocaleDateString("en-PH", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Manila" });
 
 async function sendPaidEmail(payment: MembershipPayment) {
-  const client = await membersConnection();
-  const member = (await client.execute({ sql: "SELECT first_name, email FROM members WHERE id = ?", args: [payment.memberId] })).rows[0];
+  const member = await memberRow(payment.memberId);
   const plan = findPlan(payment.plan);
   if (!member || !plan || !payment.periodEnd) return;
 

@@ -48,8 +48,8 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       // Poster frame ng Wistia teaser, ginagamit ng course film section.
       { protocol: "https", hostname: "embed-ssl.wistia.com", pathname: "/deliveries/**" },
-      // Poster frame ng homepage hero video (Cloudinary).
-      { protocol: "https", hostname: "res.cloudinary.com", pathname: "/ypqgyrbc/**" },
+      // Poster ng homepage hero video (AWS S3: ang orihinal at ang mga in-upload sa admin).
+      { protocol: "https", hostname: "camsur-uptowngolf-media.s3.ap-southeast-1.amazonaws.com", pathname: "/hero/**" },
     ],
   },
   /* Walang sariling pahina ang /accommodations — ang mga tuluyan ay nasa

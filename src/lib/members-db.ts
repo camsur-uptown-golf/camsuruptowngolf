@@ -1,12 +1,12 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
-import type { Client, Row } from "@libsql/client";
-import { db, isUniqueViolation } from "@/lib/db";
+import type { DocumentData, Transaction } from "firebase-admin/firestore";
+import { db } from "@/lib/db";
 
 /**
  * Mga miyembro at ang kanilang mga session — ang likod ng Member's Login.
  *
- * Hiwalay na mga talahanayan sa `inquiries-db.ts`: iba ang sensitibo ng datos
- * dito (password hash). Sa lokal ay sariling file pa (`data/members.sqlite`).
+ * Hiwalay na mga collection sa `inquiries-db.ts`: iba ang sensitibo ng datos
+ * dito (password hash).
  *
  * PASSWORD: scrypt na may sariling random na salt ang bawat miyembro. Hindi
  * kailanman iniimbak ang mismong password. Nakasulat ang mga parameter sa
@@ -17,10 +17,19 @@ import { db, isUniqueViolation } from "@/lib/db";
  * ng token lang ang nasa database — kapag nanakaw ang database file, hindi
  * magagamit ang laman nito para mag-login bilang kahit sino.
  *
- * DATABASE: Turso (libsql) kapag may TURSO_DATABASE_URL — iisa ang database
- * ng website, mobile app at admin — kung wala, ang lokal na file (tingnan ang
- * `db.ts`). Node runtime lang, kaya `export const runtime = "nodejs"` sa
- * bawat route na gumagamit nito.
+ * DATABASE: Firestore (tingnan ang `db.ts`) — iisa ang database ng website,
+ * mobile app at admin. Node runtime lang, kaya `export const runtime = "nodejs"`
+ * sa bawat route na gumagamit nito.
+ *
+ *   members/{id}                    email, email_lower, password_hash, first_name,
+ *                                   last_name, mobile, created_at, last_login_at,
+ *                                   plan, plan_since, plan_until, google_sub,
+ *                                   apple_sub, picture
+ *   member_sessions/{token_hash}    member_id, created_at, expires_at
+ *   app_login_codes/{code_hash}     member_id, challenge, expires_at
+ *
+ * Walang UNIQUE sa Firestore: sa loob ng transaction hinahanap muna ang
+ * `email_lower` bago gumawa, kaya hindi madodoble ang account.
  */
 
 export const SESSION_COOKIE = "cu-member";
@@ -53,81 +62,50 @@ export type SignupInput = {
   password: string;
 };
 
-/* Gaya ng inquiries-db: tumatakbo ang schema pagkatapos ng bawat hot reload,
-   kahit nabubuhay ang client sa globalThis. */
-let ready: Promise<void> | null = null;
+export const membersCollection = () => db().collection("members");
+const sessions = () => db().collection("member_sessions");
+const appCodes = () => db().collection("app_login_codes");
 
-async function applySchema(client: Client) {
-  await client.batch(
-    [
-      `CREATE TABLE IF NOT EXISTS members (
-        id             INTEGER PRIMARY KEY AUTOINCREMENT,
-        email          TEXT    NOT NULL UNIQUE COLLATE NOCASE,
-        password_hash  TEXT    NOT NULL,
-        first_name     TEXT    NOT NULL,
-        last_name      TEXT    NOT NULL,
-        mobile         TEXT,
-        created_at     TEXT    NOT NULL,
-        last_login_at  TEXT
-      )`,
-      `CREATE TABLE IF NOT EXISTS member_sessions (
-        token_hash  TEXT    PRIMARY KEY,
-        member_id   INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
-        created_at  TEXT    NOT NULL,
-        expires_at  TEXT    NOT NULL
-      )`,
-      "CREATE INDEX IF NOT EXISTS member_sessions_member ON member_sessions(member_id)",
-      /* "Continue with Google" ng member app: panandaliang code (tingnan sa ibaba). */
-      `CREATE TABLE IF NOT EXISTS app_login_codes (
-        code_hash   TEXT    PRIMARY KEY,
-        member_id   INTEGER NOT NULL,
-        challenge   TEXT    NOT NULL,
-        expires_at  TEXT    NOT NULL
-      )`,
-    ],
-    "write",
-  );
-  /* Idinagdag pagkatapos ng unang bersyon — ALTER lang kapag wala pa ang
-     column, para gumana sa database na mayroon nang mga miyembro. */
-  const info = await client.execute("PRAGMA table_info(members)");
-  const columns = new Set(info.rows.map((c) => String(c.name)));
-  const addColumn = async (name: string) => {
-    if (columns.has(name)) return;
-    try {
-      await client.execute(`ALTER TABLE members ADD COLUMN ${name} TEXT`);
-    } catch (error) {
-      /* Naunahan ng ibang instance — ayos lang. */
-      if (!(error instanceof Error && /duplicate column/i.test(error.message))) throw error;
-    }
-  };
-  await addColumn("plan");
-  await addColumn("plan_since");
-  /* "Continue with Google / Apple": ang `sub` ng account sa provider. */
-  await addColumn("google_sub");
-  await addColumn("apple_sub");
-  await addColumn("picture");
-  /* Membership na binayaran sa PayMongo: hanggang kailan (tingnan ang membership-db.ts). */
-  await addColumn("plan_until");
-  await client.batch(
-    [
-      "CREATE UNIQUE INDEX IF NOT EXISTS members_google_sub ON members(google_sub) WHERE google_sub IS NOT NULL",
-      "CREATE UNIQUE INDEX IF NOT EXISTS members_apple_sub ON members(apple_sub) WHERE apple_sub IS NOT NULL",
-    ],
-    "write",
-  );
+/** Ang miyembro ayon sa ID (para sa membership-db at membership-emails). */
+export async function memberRow(id: number): Promise<DocumentData | null> {
+  const snap = await membersCollection().doc(String(id)).get();
+  return snap.exists ? snap.data()! : null;
 }
 
-/** Para sa membership-db.ts: iisang koneksyon at schema ng members store. */
-export const membersConnection = () => connection();
+async function findBy(field: "email_lower" | "google_sub" | "apple_sub", value: string) {
+  const snap = await membersCollection().where(field, "==", value).limit(1).get();
+  return snap.empty ? null : snap.docs[0].data();
+}
 
-async function connection(): Promise<Client> {
-  const client = db("members");
-  ready ??= applySchema(client).catch((error) => {
-    ready = null;
-    throw error;
+/**
+ * Bagong miyembro sa loob ng transaction: `null` kapag may account na ang
+ * email (hindi case-sensitive). Kapareho ng dating UNIQUE COLLATE NOCASE.
+ */
+async function insertMember(fields: Record<string, unknown> & { email: string }): Promise<number | null> {
+  const counter = db().collection("_counters").doc("members");
+  return db().runTransaction(async (tx: Transaction) => {
+    const [taken, count] = await Promise.all([
+      tx.get(membersCollection().where("email_lower", "==", fields.email.toLowerCase()).limit(1)),
+      tx.get(counter),
+    ]);
+    if (!taken.empty) return null;
+    const id = Number(count.get("value") ?? 0) + 1;
+    tx.set(counter, { value: id });
+    tx.create(membersCollection().doc(String(id)), {
+      id,
+      email_lower: fields.email.toLowerCase(),
+      mobile: null,
+      last_login_at: null,
+      plan: null,
+      plan_since: null,
+      plan_until: null,
+      google_sub: null,
+      apple_sub: null,
+      picture: null,
+      ...fields,
+    });
+    return id;
   });
-  await ready;
-  return client;
 }
 
 /* ---------- Password ---------- */
@@ -156,7 +134,7 @@ const DUMMY_HASH = hashPassword(randomBytes(16).toString("hex"));
 
 /* ---------- Members ---------- */
 
-function toMember(row: Row): Member {
+function toMember(row: DocumentData): Member {
   const text = (value: unknown) => (value == null ? null : String(value));
   return {
     id: Number(row.id),
@@ -176,43 +154,40 @@ function toMember(row: Row): Member {
 /** `null` kapag may account na ang email. */
 export async function createMember(input: SignupInput): Promise<Member | null> {
   const now = new Date().toISOString();
-  const client = await connection();
-  try {
-    const result = await client.execute({
-      sql: `INSERT INTO members (email, password_hash, first_name, last_name, mobile, created_at)
-            VALUES (?, ?, ?, ?, ?, ?)`,
-      args: [input.email, hashPassword(input.password), input.firstName, input.lastName, input.mobile ?? null, now],
-    });
-    return {
-      id: Number(result.lastInsertRowid),
-      email: input.email,
-      firstName: input.firstName,
-      lastName: input.lastName,
-      mobile: input.mobile ?? null,
-      createdAt: now,
-      lastLoginAt: null,
-      plan: null,
-      planSince: null,
-      picture: null,
-      planUntil: null,
-    };
-  } catch (error) {
-    if (isUniqueViolation(error)) return null;
-    throw error;
-  }
+  const id = await insertMember({
+    email: input.email,
+    password_hash: hashPassword(input.password),
+    first_name: input.firstName,
+    last_name: input.lastName,
+    mobile: input.mobile ?? null,
+    created_at: now,
+  });
+  if (id === null) return null;
+  return {
+    id,
+    email: input.email,
+    firstName: input.firstName,
+    lastName: input.lastName,
+    mobile: input.mobile ?? null,
+    createdAt: now,
+    lastLoginAt: null,
+    plan: null,
+    planSince: null,
+    picture: null,
+    planUntil: null,
+  };
 }
 
 /** Ang miyembro kapag tama ang email at password; kung hindi, `null`. */
 export async function authenticate(email: string, password: string): Promise<Member | null> {
-  const client = await connection();
-  const row = (await client.execute({ sql: "SELECT * FROM members WHERE email = ?", args: [email] })).rows[0];
+  const row = await findBy("email_lower", email.toLowerCase());
   if (!row || !row.password_hash) {
     verifyPassword(password, DUMMY_HASH);
     return null;
   }
   if (!verifyPassword(password, String(row.password_hash))) return null;
   const now = new Date().toISOString();
-  await client.execute({ sql: "UPDATE members SET last_login_at = ? WHERE id = ?", args: [now, row.id] });
+  await membersCollection().doc(String(row.id)).update({ last_login_at: now });
   return { ...toMember(row), lastLoginAt: now };
 }
 
@@ -225,39 +200,30 @@ export async function createSession(memberId: number): Promise<{ token: string; 
   const token = randomBytes(32).toString("base64url");
   const now = new Date();
   const expiresAt = new Date(now.getTime() + SESSION_DAYS * 86_400_000);
-  const client = await connection();
-  await client.batch(
-    [
-      /* Paglilinis habang nandito na rin: alisin ang mga lumipas nang session. */
-      { sql: "DELETE FROM member_sessions WHERE expires_at < ?", args: [now.toISOString()] },
-      {
-        sql: "INSERT INTO member_sessions (token_hash, member_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
-        args: [sha256(token), memberId, now.toISOString(), expiresAt.toISOString()],
-      },
-    ],
-    "write",
-  );
+  const batch = db().batch();
+  /* Paglilinis habang nandito na rin: alisin ang mga lumipas nang session. */
+  const expired = await sessions().where("expires_at", "<", now.toISOString()).limit(100).get();
+  for (const doc of expired.docs) batch.delete(doc.ref);
+  batch.set(sessions().doc(sha256(token)), {
+    member_id: memberId,
+    created_at: now.toISOString(),
+    expires_at: expiresAt.toISOString(),
+  });
+  await batch.commit();
   return { token, expiresAt };
 }
 
 export async function memberFromSession(token: string | undefined): Promise<Member | null> {
   if (!token) return null;
-  const client = await connection();
-  const row = (
-    await client.execute({
-      sql: `SELECT m.id, m.email, m.first_name, m.last_name, m.mobile, m.created_at, m.last_login_at, m.plan, m.plan_since, m.picture, m.plan_until
-            FROM member_sessions s JOIN members m ON m.id = s.member_id
-            WHERE s.token_hash = ? AND s.expires_at > ?`,
-      args: [sha256(token), new Date().toISOString()],
-    })
-  ).rows[0];
+  const session = await sessions().doc(sha256(token)).get();
+  if (!session.exists || String(session.get("expires_at")) <= new Date().toISOString()) return null;
+  const row = await memberRow(Number(session.get("member_id")));
   return row ? toMember(row) : null;
 }
 
 export async function deleteSession(token: string | undefined): Promise<void> {
   if (!token) return;
-  const client = await connection();
-  await client.execute({ sql: "DELETE FROM member_sessions WHERE token_hash = ?", args: [sha256(token)] });
+  await sessions().doc(sha256(token)).delete();
 }
 
 /* ---------- Google/Apple sa member app ---------- */
@@ -273,36 +239,33 @@ const APP_CODE_MINUTES = 3;
 export async function createAppLoginCode(memberId: number, challenge: string): Promise<string> {
   const code = randomBytes(32).toString("base64url");
   const now = new Date();
-  const client = await connection();
-  await client.batch(
-    [
-      { sql: "DELETE FROM app_login_codes WHERE expires_at < ?", args: [now.toISOString()] },
-      {
-        sql: "INSERT INTO app_login_codes (code_hash, member_id, challenge, expires_at) VALUES (?, ?, ?, ?)",
-        args: [sha256(code), memberId, challenge, new Date(now.getTime() + APP_CODE_MINUTES * 60_000).toISOString()],
-      },
-    ],
-    "write",
-  );
+  const batch = db().batch();
+  const expired = await appCodes().where("expires_at", "<", now.toISOString()).limit(100).get();
+  for (const doc of expired.docs) batch.delete(doc.ref);
+  batch.set(appCodes().doc(sha256(code)), {
+    member_id: memberId,
+    challenge,
+    expires_at: new Date(now.getTime() + APP_CODE_MINUTES * 60_000).toISOString(),
+  });
+  await batch.commit();
   return code;
 }
 
 /** Isang beses lang magagamit: binubura agad. Ang member kapag tugma ang verifier. */
 export async function redeemAppLoginCode(code: string, verifier: string): Promise<Member | null> {
-  const client = await connection();
-  const [found] = await client.batch(
-    [
-      { sql: "SELECT member_id, challenge, expires_at FROM app_login_codes WHERE code_hash = ?", args: [sha256(code)] },
-      { sql: "DELETE FROM app_login_codes WHERE code_hash = ?", args: [sha256(code)] },
-    ],
-    "write",
-  );
-  const row = found.rows[0];
-  if (!row || String(row.expires_at) < new Date().toISOString()) return null;
+  const ref = appCodes().doc(sha256(code));
+  /* Basa at bura sa iisang transaction: hindi magagamit nang dalawang beses. */
+  const found = await db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return null;
+    tx.delete(ref);
+    return snap.data()!;
+  });
+  if (!found || String(found.expires_at) < new Date().toISOString()) return null;
   const challenge = createHash("sha256").update(verifier).digest("base64url");
-  if (challenge !== String(row.challenge)) return null;
-  const member = await client.execute({ sql: "SELECT * FROM members WHERE id = ?", args: [Number(row.member_id)] });
-  return member.rows[0] ? toMember(member.rows[0]) : null;
+  if (challenge !== String(found.challenge)) return null;
+  const member = await memberRow(Number(found.member_id));
+  return member ? toMember(member) : null;
 }
 
 /* ---------- Membership plan ---------- */
@@ -310,11 +273,9 @@ export async function redeemAppLoginCode(code: string, verifier: string): Promis
 /** Itinatakda (o inaalis, kapag `null`) ang plan ng miyembro. Ang route ang
     sumusuri na kilalang plan ang `plan`. */
 export async function setMemberPlan(memberId: number, plan: string | null): Promise<void> {
-  const client = await connection();
-  await client.execute({
-    sql: "UPDATE members SET plan = ?, plan_since = ? WHERE id = ?",
-    args: [plan, plan ? new Date().toISOString() : null, memberId],
-  });
+  await membersCollection()
+    .doc(String(memberId))
+    .update({ plan, plan_since: plan ? new Date().toISOString() : null });
 }
 
 /* ---------- Google / Apple ---------- */
@@ -344,35 +305,41 @@ export type OAuthIdentity = {
  */
 export async function findOrCreateOAuthMember(identity: OAuthIdentity): Promise<Member | null> {
   const column = identity.provider === "google" ? "google_sub" : "apple_sub";
-  const client = await connection();
-  const linked = (await client.execute({ sql: `SELECT * FROM members WHERE ${column} = ?`, args: [identity.sub] })).rows[0];
   const now = new Date().toISOString();
   const picture = identity.picture ?? null;
+  /* COALESCE(?, picture): papalitan lang kapag may bagong litrato. */
+  const touch = (id: unknown, extra: Record<string, unknown> = {}) =>
+    membersCollection()
+      .doc(String(id))
+      .update({ last_login_at: now, ...(picture ? { picture } : {}), ...extra });
+
+  const linked = await findBy(column, identity.sub);
   if (linked) {
-    await client.execute({
-      sql: "UPDATE members SET last_login_at = ?, picture = COALESCE(?, picture) WHERE id = ?",
-      args: [now, picture, linked.id],
-    });
+    await touch(linked.id);
     return { ...toMember(linked), lastLoginAt: now, ...(picture ? { picture } : {}) };
   }
 
-  const byEmail = (await client.execute({ sql: "SELECT * FROM members WHERE email = ?", args: [identity.email] })).rows[0];
+  const byEmail = await findBy("email_lower", identity.email.toLowerCase());
   if (byEmail) {
     if (!identity.emailVerified) return null;
-    await client.execute({
-      sql: `UPDATE members SET ${column} = ?, last_login_at = ?, picture = COALESCE(?, picture) WHERE id = ?`,
-      args: [identity.sub, now, picture, byEmail.id],
-    });
+    await touch(byEmail.id, { [column]: identity.sub });
     return { ...toMember(byEmail), lastLoginAt: now, ...(picture ? { picture } : {}) };
   }
 
-  const result = await client.execute({
-    sql: `INSERT INTO members (email, password_hash, first_name, last_name, created_at, last_login_at, ${column}, picture)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    args: [identity.email, hashPassword(randomBytes(32).toString("hex")), identity.firstName, identity.lastName, now, now, identity.sub, picture],
+  const id = await insertMember({
+    email: identity.email,
+    password_hash: hashPassword(randomBytes(32).toString("hex")),
+    first_name: identity.firstName,
+    last_name: identity.lastName,
+    created_at: now,
+    last_login_at: now,
+    [column]: identity.sub,
+    picture,
   });
+  /* Naunahan ng ibang request na may parehong email: kunin na lang iyon. */
+  if (id === null) return findOrCreateOAuthMember(identity);
   return {
-    id: Number(result.lastInsertRowid),
+    id,
     email: identity.email,
     firstName: identity.firstName,
     lastName: identity.lastName,

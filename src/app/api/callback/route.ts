@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { saveCallbackRequest, type CallbackInput } from "@/lib/inquiries-db";
 import { CALL_WINDOWS } from "@/lib/site-content";
 
-/* Kailangan ng `@libsql/client` ang Node runtime — hindi ito tumatakbo sa edge. */
+/* Kailangan ng `firebase-admin` ang Node runtime — hindi ito tumatakbo sa edge. */
 export const runtime = "nodejs";
 
 /**

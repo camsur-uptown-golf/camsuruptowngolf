@@ -13,6 +13,7 @@ import HomeClubhouseDay from "@/components/HomeClubhouseDayCards";
 import HomeVillaDelRey from "@/components/HomeVillaDelReyBento";
 import PackagesCarousel from "@/components/PackagesCarousel";
 import HeroVideo from "@/components/HeroVideo";
+import { activeHeroVideo, type HeroVideoSource } from "@/lib/hero-video-db";
 import ScrollMotion from "@/components/ScrollMotion";
 import { T } from "@/components/T";
 
@@ -48,12 +49,12 @@ function ImgDesignerMark() {
   );
 }
 
-function Hero() {
+function Hero({ video }: { video: HeroVideoSource }) {
   return (
     <section id="top" className="hero-recede sticky top-0 isolate h-svh min-h-[680px] overflow-hidden bg-[#061a11] text-white">
-      <HeroVideo />
+      <HeroVideo video={video} />
       <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-        {/* Pinagaan pa (27 Nob 2026, bagong Cloudinary video): kaliwa 0.50→0.30,
+        {/* Pinagaan pa (27 Nob 2026, bagong hero video): kaliwa 0.50→0.30,
             gitna 0.16→0.06, kanan 0.04→0; itaas 0.30→0.22, ibaba 0.56→0.40.
             Sapat pa rin para mabasa ang menu at ang stats sa ibaba. */}
         <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(2,16,10,0.30)_0%,rgba(2,16,10,0.06)_48%,transparent_72%)]" />
@@ -169,7 +170,12 @@ function Introduction() {
   );
 }
 
-export default function Home() {
+/* Binubuo ulit ang homepage bawat minuto: dito lumalabas ang hero video na
+   pinili sa admin (tingnan ang lib/hero-video-db.ts). */
+export const revalidate = 60;
+
+export default async function Home() {
+  const heroVideo = await activeHeroVideo();
   return (
     <>
       {/* replay: umuulit ang mga reveal sa bawat pasok (scroll down o pataas),
@@ -184,7 +190,7 @@ export default function Home() {
             hero; hindi ito naiiwang nakadikit sa likod ng buong pahina.
             */}
         <div className="relative bg-[#061a11]">
-          <Hero />
+          <Hero video={heroVideo} />
           <Introduction />
         </div>
         {/* Ang balot na ito ang sumasagip sa mga siwang sa pagitan ng mga

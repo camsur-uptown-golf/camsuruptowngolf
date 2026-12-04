@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import type { Client, InStatement, Row } from "@libsql/client";
-import { db, isUniqueViolation } from "@/lib/db";
+import type { DocumentData, DocumentReference } from "firebase-admin/firestore";
+import { db } from "@/lib/db";
 import { COURSE, VILLA_NIGHTS, occupiedSlots, type AddonId, type Holes, type Tee } from "@/lib/golf-booking";
 import { cancelledEmail, confirmedEmail, emailGuest } from "@/lib/booking-emails";
 import { notifyConfirmed } from "@/lib/push";
@@ -9,20 +9,19 @@ import { notifyConfirmed } from "@/lib/push";
  * Mga tee-time reservation at ang kasamang gabi sa Villa Del Rey.
  *
  * WALANG DOBLENG BOOKING. Ang bawat sinasakop na slot (kasama ang crossover)
- * ay isang hilera sa `tee_locks` na may PRIMARY KEY (date, tee, time); ang
- * bawat villa unit sa isang gabi ay hilera sa `villa_locks`. Kapag sabay na
- * nag-book ang dalawa, ang database mismo ang tumatanggi sa pangalawa — hindi
- * umaasa sa pagsusuri bago mag-insert.
+ * ay isang document sa `tee_locks` na ang ID ay `petsa_tee_oras`; ang bawat
+ * villa unit sa isang gabi ay document sa `villa_locks` (`gabi_bahay_unit`).
+ * Sa iisang Firestore transaction binabasa ang mga lock at ginagawa ang
+ * reservation: kapag sabay na nag-book ang dalawa, isa lang ang makakalusot —
+ * ang pangalawa ay makikitang may lock na at tatanggihan.
  *
  * HOLD. Ang bagong reservation ay `held` sa `COURSE.holdMinutes` habang
  * nagbabayad ng downpayment. Kapag hindi nabayaran, nagiging `expired` ito at
  * binubura ang mga lock — bukas ulit ang slot. `confirmed` kapag bayad na.
  *
- * DATABASE: Turso (libsql) kapag may TURSO_DATABASE_URL — iisa ang database
- * ng website, mobile app at admin — kung wala, ang lokal na
- * `data/reservations.sqlite` (tingnan ang `db.ts`). Hindi umaasa sa
- * `PRAGMA foreign_keys` / ON DELETE CASCADE: hindi iyon nananatili sa Turso
- * over HTTP, kaya laging tahasang binubura ang mga lock.
+ * DATABASE: Firestore (tingnan ang `db.ts`) — iisa ang database ng website,
+ * mobile app at admin. `tee_reservations/{id}` (numerong id), at laging
+ * tahasang binubura ang mga lock kapag natapos ang reservation.
  */
 
 export type ReservationStatus = "held" | "confirmed" | "expired" | "cancelled";
@@ -57,67 +56,18 @@ export type NewReservation = Omit<
   "id" | "code" | "createdAt" | "status" | "holdExpiresAt" | "paymentSessionId" | "paymentRef" | "paidAt"
 >;
 
-const SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS tee_reservations (
-    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
-    code               TEXT    NOT NULL UNIQUE,
-    created_at         TEXT    NOT NULL,
-    date               TEXT    NOT NULL,
-    tee                INTEGER NOT NULL,
-    time               TEXT    NOT NULL,
-    holes              INTEGER NOT NULL,
-    players            INTEGER NOT NULL,
-    player_names       TEXT    NOT NULL,
-    contact_name       TEXT    NOT NULL,
-    contact_email      TEXT    NOT NULL,
-    contact_phone      TEXT    NOT NULL,
-    member_id          INTEGER,
-    addons             TEXT    NOT NULL,
-    villa_slug         TEXT,
-    amount_total       INTEGER NOT NULL,
-    amount_deposit     INTEGER NOT NULL,
-    status             TEXT    NOT NULL,
-    hold_expires_at    TEXT    NOT NULL,
-    payment_session_id TEXT,
-    payment_ref        TEXT,
-    paid_at            TEXT
-  )`,
-  "CREATE INDEX IF NOT EXISTS tee_reservations_date ON tee_reservations(date)",
-  `CREATE TABLE IF NOT EXISTS tee_locks (
-    date           TEXT    NOT NULL,
-    tee            INTEGER NOT NULL,
-    time           TEXT    NOT NULL,
-    reservation_id INTEGER NOT NULL REFERENCES tee_reservations(id) ON DELETE CASCADE,
-    PRIMARY KEY (date, tee, time)
-  )`,
-  `CREATE TABLE IF NOT EXISTS villa_locks (
-    night          TEXT    NOT NULL,
-    house_slug     TEXT    NOT NULL,
-    unit           INTEGER NOT NULL,
-    reservation_id INTEGER NOT NULL REFERENCES tee_reservations(id) ON DELETE CASCADE,
-    PRIMARY KEY (night, house_slug, unit)
-  )`,
-  "CREATE TABLE IF NOT EXISTS booking_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
-];
+const reservations = () => db().collection("tee_reservations");
+const teeLocks = () => db().collection("tee_locks");
+const villaLocks = () => db().collection("villa_locks");
 
-/* Isang beses bawat process (at bawat hot reload, dahil module-level) ang
-   schema. Kapag pumalya, susubukan ulit sa susunod na tawag. */
-let ready: Promise<void> | null = null;
+const teeLockId = (date: string, tee: number, time: string) => `${date}_${tee}_${time}`;
+const villaLockId = (night: string, house: string, unit: number) => `${night}_${house}_${unit}`;
 
-async function connection(): Promise<Client> {
-  const client = db("reservations");
-  ready ??= (async () => {
-    await client.batch(SCHEMA, "write");
-    await rebuildLocksIfRuleChanged(client);
-  })().catch((error) => {
-    ready = null;
-    throw error;
-  });
-  await ready;
-  return client;
-}
+/* JSON na text (mula sa lumang SQL) o mismong array/object (Firestore). */
+const parsed = <T,>(value: unknown, fallback: T): T =>
+  value == null ? fallback : typeof value === "string" ? (JSON.parse(value) as T) : (value as T);
 
-function toReservation(row: Row): Reservation {
+function toReservation(row: DocumentData): Reservation {
   const text = (value: unknown) => (value == null ? null : String(value));
   return {
     id: Number(row.id),
@@ -128,12 +78,12 @@ function toReservation(row: Row): Reservation {
     time: String(row.time),
     holes: Number(row.holes) as Holes,
     players: Number(row.players),
-    playerNames: JSON.parse(String(row.player_names)),
+    playerNames: parsed<string[]>(row.player_names, []),
     contactName: String(row.contact_name),
     contactEmail: String(row.contact_email),
     contactPhone: String(row.contact_phone),
     memberId: row.member_id == null ? null : Number(row.member_id),
-    addons: JSON.parse(String(row.addons)),
+    addons: parsed<Partial<Record<AddonId, number>>>(row.addons, {}),
     villaSlug: text(row.villa_slug),
     amountTotal: Number(row.amount_total),
     amountDeposit: Number(row.amount_deposit),
@@ -145,13 +95,25 @@ function toReservation(row: Row): Reservation {
   };
 }
 
+/* Isang beses bawat process (at bawat hot reload, dahil module-level).
+   Kapag pumalya, susubukan ulit sa susunod na tawag. */
+let ready: Promise<void> | null = null;
+
+function prepared(): Promise<void> {
+  ready ??= rebuildLocksIfRuleChanged().catch((error) => {
+    ready = null;
+    throw error;
+  });
+  return ready;
+}
+
 /**
  * Kapag nagbago ang patakaran ng pagsakop (`exclusiveNines`, tagal ng nine),
  * binubuo ulit ang `tee_locks` mula sa mga aktibong reservation — kung hindi,
  * ang mga lumang booking ay may lumang hugis ng lock at may makakapasok sa
  * oras nila. Mas naunang booking ang nauuna kapag nagbanggaan.
  */
-async function rebuildLocksIfRuleChanged(client: Client) {
+async function rebuildLocksIfRuleChanged() {
   /* `version`: itaas kapag binago ang LOHIKA ng occupiedSlots (hindi lang ang
      mga setting), para mabuo ulit ang mga lock ng lumang booking. */
   const rule = JSON.stringify({
@@ -161,70 +123,86 @@ async function rebuildLocksIfRuleChanged(client: Client) {
     duration: COURSE.durationMinutes,
     step: COURSE.lockIntervalMinutes,
   });
-  const ruleQuery = "SELECT value FROM booking_meta WHERE key = 'lock_rule'";
-  const saved = await client.execute(ruleQuery);
-  if (saved.rows[0]?.value === rule) return;
-  const tx = await client.transaction("write");
-  try {
-    /* Baka naunahan na ng ibang instance habang naghihintay. */
-    const again = await tx.execute(ruleQuery);
-    if (again.rows[0]?.value === rule) return;
-    const active = await tx.execute(
-      "SELECT id, date, tee, time, holes FROM tee_reservations WHERE status IN ('held','confirmed') ORDER BY id",
-    );
-    const statements: InStatement[] = ["DELETE FROM tee_locks"];
-    for (const row of active.rows) {
-      for (const slot of occupiedSlots(Number(row.tee) as Tee, String(row.time), Number(row.holes) as Holes)) {
-        statements.push({
-          sql: "INSERT OR IGNORE INTO tee_locks (date, tee, time, reservation_id) VALUES (?, ?, ?, ?)",
-          args: [String(row.date), slot.tee, slot.time, Number(row.id)],
-        });
-      }
+  const meta = db().collection("booking_meta").doc("lock_rule");
+  if ((await meta.get()).get("value") === rule) return;
+
+  const [active, existing] = await Promise.all([
+    reservations().where("status", "in", ["held", "confirmed"]).get(),
+    teeLocks().get(),
+  ]);
+  const writes: ((batch: FirebaseFirestore.WriteBatch) => void)[] = existing.docs.map((doc) => (batch) => batch.delete(doc.ref));
+  const claimed = new Set<string>();
+  for (const doc of active.docs.sort((a, b) => Number(a.get("id")) - Number(b.get("id")))) {
+    const row = doc.data();
+    for (const slot of occupiedSlots(Number(row.tee) as Tee, String(row.time), Number(row.holes) as Holes)) {
+      const id = teeLockId(String(row.date), slot.tee, slot.time);
+      if (claimed.has(id)) continue;
+      claimed.add(id);
+      writes.push((batch) =>
+        batch.set(teeLocks().doc(id), { date: String(row.date), tee: slot.tee, time: slot.time, reservation_id: Number(row.id) }),
+      );
     }
-    statements.push({
-      sql: "INSERT INTO booking_meta (key, value) VALUES ('lock_rule', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-      args: [rule],
-    });
-    await tx.batch(statements);
-    await tx.commit();
-  } finally {
-    /* Walang epekto kapag na-commit na; kung hindi, rollback. */
-    tx.close();
+  }
+  writes.push((batch) => batch.set(meta, { value: rule }));
+  /* Hanggang 500 na pagsulat bawat batch sa Firestore. */
+  for (let i = 0; i < writes.length; i += 400) {
+    const batch = db().batch();
+    writes.slice(i, i + 400).forEach((write) => write(batch));
+    await batch.commit();
   }
 }
 
-/** Lumipas na ang hold nang hindi nabayaran → `expired`, at buksan ulit ang slot. */
-function releaseExpired(): InStatement[] {
-  return [
-    {
-      sql: "UPDATE tee_reservations SET status = 'expired' WHERE status = 'held' AND hold_expires_at < ?",
-      args: [new Date().toISOString()],
-    },
-    "DELETE FROM tee_locks WHERE reservation_id IN (SELECT id FROM tee_reservations WHERE status IN ('expired','cancelled'))",
-    "DELETE FROM villa_locks WHERE reservation_id IN (SELECT id FROM tee_reservations WHERE status IN ('expired','cancelled'))",
-  ];
+/**
+ * Tinatapos ang reservation (`expired` o `cancelled`) at binubura ang lahat ng
+ * lock nito — iisang transaction. `null` kapag hindi na tugma sa `stillApplies`
+ * (hal. naunahan ng bayad o ng ibang request).
+ */
+async function endReservation(
+  ref: DocumentReference,
+  status: "expired" | "cancelled",
+  stillApplies: (row: DocumentData) => boolean,
+): Promise<DocumentData | null> {
+  return db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !stillApplies(snap.data()!)) return null;
+    const id = Number(snap.get("id"));
+    const [tee, villa] = await Promise.all([
+      tx.get(teeLocks().where("reservation_id", "==", id)),
+      tx.get(villaLocks().where("reservation_id", "==", id)),
+    ]);
+    tx.update(ref, { status });
+    for (const doc of [...tee.docs, ...villa.docs]) tx.delete(doc.ref);
+    return { ...snap.data(), status };
+  });
 }
 
-/** `releaseExpired` at saka ang `query`, sa iisang biyahe — ibinabalik ang mga hilera ng `query`. */
-async function afterRelease(query: InStatement): Promise<Row[]> {
-  const client = await connection();
-  const results = await client.batch([...releaseExpired(), query], "write");
-  return results[results.length - 1].rows;
+/** Lumipas na ang hold nang hindi nabayaran → `expired`, at buksan ulit ang slot. */
+async function releaseExpired(): Promise<void> {
+  await prepared();
+  const now = new Date().toISOString();
+  const held = await reservations().where("status", "==", "held").get();
+  const stale = held.docs.filter((doc) => String(doc.get("hold_expires_at")) < now);
+  await Promise.all(
+    stale.map((doc) => endReservation(doc.ref, "expired", (row) => row.status === "held" && String(row.hold_expires_at) < now)),
+  );
 }
 
 /** Mga sinasakop na slot sa isang petsa (held o confirmed). */
 export async function bookedSlots(date: string): Promise<{ tee: Tee; time: string }[]> {
-  const rows = await afterRelease({ sql: "SELECT tee, time FROM tee_locks WHERE date = ?", args: [date] });
-  return rows.map((row) => ({ tee: Number(row.tee) as Tee, time: String(row.time) }));
+  await releaseExpired();
+  const snap = await teeLocks().where("date", "==", date).get();
+  return snap.docs.map((doc) => ({ tee: Number(doc.get("tee")) as Tee, time: String(doc.get("time")) }));
 }
 
 /** Ilang unit pa ang bakante kada bahay para sa gabi ng `night`. */
 export async function villaVacancies(night: string): Promise<Record<string, number>> {
-  const rows = await afterRelease({
-    sql: "SELECT house_slug, COUNT(*) AS n FROM villa_locks WHERE night = ? GROUP BY house_slug",
-    args: [night],
-  });
-  const used = new Map(rows.map((row) => [String(row.house_slug), Number(row.n)]));
+  await releaseExpired();
+  const snap = await villaLocks().where("night", "==", night).get();
+  const used = new Map<string, number>();
+  for (const doc of snap.docs) {
+    const slug = String(doc.get("house_slug"));
+    used.set(slug, (used.get(slug) ?? 0) + 1);
+  }
   return Object.fromEntries(VILLA_NIGHTS.map((v) => [v.slug, Math.max(0, v.units - (used.get(v.slug) ?? 0))]));
 }
 
@@ -239,88 +217,71 @@ export type CreateResult = { ok: true; reservation: Reservation } | { ok: false;
 
 /**
  * Bagong reservation na naka-hold, kasama ang mga lock — lahat o wala
- * (iisang write transaction). Kapag naunahan na ang slot o puno ang villa,
+ * (iisang transaction). Kapag naunahan na ang slot o puno ang villa,
  * walang naiiwang kalahating reservation.
  */
 export async function createHeldReservation(input: NewReservation): Promise<CreateResult> {
-  const client = await connection();
+  await releaseExpired();
   const now = new Date();
   const holdExpiresAt = new Date(now.getTime() + COURSE.holdMinutes * 60_000).toISOString();
-  const tx = await client.transaction("write");
-  try {
-    await tx.batch(releaseExpired());
-    const inserted = await tx.execute({
-      sql: `INSERT INTO tee_reservations
-              (code, created_at, date, tee, time, holes, players, player_names, contact_name, contact_email, contact_phone,
-               member_id, addons, villa_slug, amount_total, amount_deposit, status, hold_expires_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'held', ?)`,
-      args: [
-        newCode(),
-        now.toISOString(),
-        input.date,
-        input.tee,
-        input.time,
-        input.holes,
-        input.players,
-        JSON.stringify(input.playerNames),
-        input.contactName,
-        input.contactEmail,
-        input.contactPhone,
-        input.memberId ?? null,
-        JSON.stringify(input.addons),
-        input.villaSlug ?? null,
-        input.amountTotal,
-        input.amountDeposit,
-        holdExpiresAt,
-      ],
-    });
-    const id = Number(inserted.lastInsertRowid);
+  const slots = occupiedSlots(input.tee, input.time, input.holes);
+  const lockRefs = slots.map((slot) => teeLocks().doc(teeLockId(input.date, slot.tee, slot.time)));
+  const house = input.villaSlug ? VILLA_NIGHTS.find((v) => v.slug === input.villaSlug) : undefined;
+  if (input.villaSlug && !house) return { ok: false, error: "villa-full" };
+  const unitRefs = house
+    ? Array.from({ length: house.units }, (_, i) => villaLocks().doc(villaLockId(input.date, house.slug, i + 1)))
+    : [];
+  const counter = db().collection("_counters").doc("tee_reservations");
 
-    /* Ang PRIMARY KEY ng tee_locks ang tumatanggi kapag may nakauna na. */
-    try {
-      await tx.batch(
-        occupiedSlots(input.tee, input.time, input.holes).map((slot) => ({
-          sql: "INSERT INTO tee_locks (date, tee, time, reservation_id) VALUES (?, ?, ?, ?)",
-          args: [input.date, slot.tee, slot.time, id],
-        })),
-      );
-    } catch (error) {
-      if (!isUniqueViolation(error)) throw error;
-      await tx.rollback();
-      return { ok: false, error: "taken" };
+  return db().runTransaction(async (tx): Promise<CreateResult> => {
+    /* Lahat ng pagbasa muna (patakaran ng Firestore), saka ang pagsulat. */
+    const reads = await tx.getAll(...lockRefs, ...unitRefs, counter);
+    const lockSnaps = reads.slice(0, lockRefs.length);
+    const unitSnaps = reads.slice(lockRefs.length, lockRefs.length + unitRefs.length);
+    const count = reads[reads.length - 1];
+
+    if (lockSnaps.some((snap) => snap.exists)) return { ok: false, error: "taken" };
+    let unitIndex = -1;
+    if (house) {
+      unitIndex = unitSnaps.findIndex((snap) => !snap.exists);
+      if (unitIndex < 0) return { ok: false, error: "villa-full" };
     }
 
-    if (input.villaSlug) {
-      const house = VILLA_NIGHTS.find((v) => v.slug === input.villaSlug);
-      const taken = await tx.execute({
-        sql: "SELECT unit FROM villa_locks WHERE night = ? AND house_slug = ?",
-        args: [input.date, input.villaSlug],
-      });
-      const used = new Set(taken.rows.map((row) => Number(row.unit)));
-      const unit = house ? Array.from({ length: house.units }, (_, i) => i + 1).find((u) => !used.has(u)) : undefined;
-      if (!unit) {
-        await tx.rollback();
-        return { ok: false, error: "villa-full" };
-      }
-      try {
-        await tx.execute({
-          sql: "INSERT INTO villa_locks (night, house_slug, unit, reservation_id) VALUES (?, ?, ?, ?)",
-          args: [input.date, input.villaSlug, unit, id],
-        });
-      } catch (error) {
-        if (!isUniqueViolation(error)) throw error;
-        await tx.rollback();
-        return { ok: false, error: "villa-full" };
-      }
+    const id = Number(count.get("value") ?? 0) + 1;
+    tx.set(counter, { value: id });
+    const row = {
+      id,
+      code: newCode(),
+      created_at: now.toISOString(),
+      date: input.date,
+      tee: input.tee,
+      time: input.time,
+      holes: input.holes,
+      players: input.players,
+      player_names: input.playerNames,
+      contact_name: input.contactName,
+      contact_email: input.contactEmail,
+      /* Para sa paghahanap na hindi case-sensitive (dating COLLATE NOCASE). */
+      contact_email_lower: input.contactEmail.toLowerCase(),
+      contact_phone: input.contactPhone,
+      member_id: input.memberId ?? null,
+      addons: input.addons,
+      villa_slug: input.villaSlug ?? null,
+      amount_total: input.amountTotal,
+      amount_deposit: input.amountDeposit,
+      status: "held",
+      hold_expires_at: holdExpiresAt,
+      payment_session_id: null,
+      payment_ref: null,
+      paid_at: null,
+    };
+    tx.create(reservations().doc(String(id)), row);
+    lockRefs.forEach((ref, i) => tx.create(ref, { date: input.date, tee: slots[i].tee, time: slots[i].time, reservation_id: id }));
+    if (house) {
+      tx.create(unitRefs[unitIndex], { night: input.date, house_slug: house.slug, unit: unitIndex + 1, reservation_id: id });
     }
-
-    const row = await tx.execute({ sql: "SELECT * FROM tee_reservations WHERE id = ?", args: [id] });
-    await tx.commit();
-    return { ok: true, reservation: toReservation(row.rows[0]) };
-  } finally {
-    /* Kapag may error bago ang commit: rollback, walang naiiwang kalahati. */
-    tx.close();
-  }
+    return { ok: true, reservation: toReservation(row) };
+  });
 }
 
 /**
@@ -344,9 +305,15 @@ export function publicReservation(reservation: Reservation) {
   };
 }
 
+async function byCode(code: string) {
+  const snap = await reservations().where("code", "==", code).limit(1).get();
+  return snap.empty ? null : snap.docs[0];
+}
+
 export async function getReservation(code: string): Promise<Reservation | null> {
-  const rows = await afterRelease({ sql: "SELECT * FROM tee_reservations WHERE code = ?", args: [code] });
-  return rows[0] ? toReservation(rows[0]) : null;
+  await releaseExpired();
+  const doc = await byCode(code);
+  return doc ? toReservation(doc.data()) : null;
 }
 
 /**
@@ -355,13 +322,15 @@ export async function getReservation(code: string): Promise<Reservation | null> 
  * email — iisang tao iyon, at ang email ang nakasulat sa resibo.
  */
 export async function memberReservations(memberId: number, email: string): Promise<Reservation[]> {
-  const rows = await afterRelease({
-    sql: `SELECT * FROM tee_reservations
-          WHERE member_id = ? OR (member_id IS NULL AND contact_email = ? COLLATE NOCASE)
-          ORDER BY date DESC, time DESC LIMIT 100`,
-    args: [memberId, email],
-  });
-  return rows.map(toReservation);
+  await releaseExpired();
+  const [own, guest] = await Promise.all([
+    reservations().where("member_id", "==", memberId).get(),
+    reservations().where("member_id", "==", null).where("contact_email_lower", "==", email.toLowerCase()).get(),
+  ]);
+  const byId = new Map([...own.docs, ...guest.docs].map((doc) => [doc.id, toReservation(doc.data())]));
+  return [...byId.values()]
+    .sort((a, b) => (a.date === b.date ? b.time.localeCompare(a.time) : b.date.localeCompare(a.date)))
+    .slice(0, 100);
 }
 
 /**
@@ -370,35 +339,29 @@ export async function memberReservations(memberId: number, email: string): Promi
  * ang bahala sa refund, kaya request ang ipinapadala ng app.
  */
 export async function cancelHeldReservation(code: string, memberId: number, email: string): Promise<boolean> {
-  const client = await connection();
-  const results = await client.batch(
-    [
-      {
-        sql: `UPDATE tee_reservations SET status = 'cancelled'
-              WHERE code = ? AND status = 'held'
-                AND (member_id = ? OR (member_id IS NULL AND contact_email = ? COLLATE NOCASE))`,
-        args: [code, memberId, email],
-      },
-      ...releaseExpired(),
-      { sql: "SELECT * FROM tee_reservations WHERE code = ?", args: [code] },
-    ],
-    "write",
+  await prepared();
+  const doc = await byCode(code);
+  if (!doc) return false;
+  const lower = email.toLowerCase();
+  const row = await endReservation(
+    doc.ref,
+    "cancelled",
+    (data) =>
+      data.status === "held" &&
+      (Number(data.member_id) === memberId || (data.member_id == null && String(data.contact_email).toLowerCase() === lower)),
   );
-  const cancelled = results[0].rowsAffected > 0;
-  const row = results[results.length - 1].rows[0];
-  if (cancelled && row) emailGuest(cancelledEmail(toReservation(row)));
-  return cancelled;
+  await releaseExpired();
+  if (row) emailGuest(cancelledEmail(toReservation(row)));
+  return row !== null;
 }
 
 export async function getReservationBySession(sessionId: string): Promise<Reservation | null> {
-  const client = await connection();
-  const result = await client.execute({ sql: "SELECT * FROM tee_reservations WHERE payment_session_id = ?", args: [sessionId] });
-  return result.rows[0] ? toReservation(result.rows[0]) : null;
+  const snap = await reservations().where("payment_session_id", "==", sessionId).limit(1).get();
+  return snap.empty ? null : toReservation(snap.docs[0].data());
 }
 
 export async function attachPaymentSession(id: number, sessionId: string): Promise<void> {
-  const client = await connection();
-  await client.execute({ sql: "UPDATE tee_reservations SET payment_session_id = ? WHERE id = ?", args: [sessionId, id] });
+  await reservations().doc(String(id)).update({ payment_session_id: sessionId });
 }
 
 /**
@@ -406,29 +369,29 @@ export async function attachPaymentSession(id: number, sessionId: string): Promi
  * ang hold, basta buo pa ang mga lock (walang ibang kumuha). Kapag nakuha na
  * ng iba ang slot habang late ang bayad, `false` — ire-refund iyon ng club.
  *
- * Iisang UPDATE na may kondisyon (sa iisang write batch), para walang
- * `releaseExpired` na makakasingit sa pagitan ng pagsusuri at pag-confirm.
+ * Iisang transaction ang pagsusuri ng lock at ang pag-confirm, para walang
+ * `releaseExpired` na makakasingit sa pagitan.
  */
 export async function confirmReservation(id: number, paymentRef: string): Promise<boolean> {
-  const client = await connection();
-  const [updated, after] = await client.batch(
-    [
-      {
-        sql: `UPDATE tee_reservations SET status = 'confirmed', payment_ref = ?, paid_at = ?
-              WHERE id = ? AND status <> 'confirmed' AND EXISTS (SELECT 1 FROM tee_locks WHERE reservation_id = ?)`,
-        args: [paymentRef, new Date().toISOString(), id, id],
-      },
-      { sql: "SELECT * FROM tee_reservations WHERE id = ?", args: [id] },
-    ],
-    "write",
-  );
-  const row = after.rows[0];
+  await prepared();
+  const ref = reservations().doc(String(id));
+  const result = await db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return { updated: false, row: null as DocumentData | null };
+    const data = snap.data()!;
+    if (data.status === "confirmed") return { updated: false, row: data };
+    const locks = await tx.get(teeLocks().where("reservation_id", "==", id).limit(1));
+    if (locks.empty) return { updated: false, row: data };
+    const paidAt = new Date().toISOString();
+    tx.update(ref, { status: "confirmed", payment_ref: paymentRef, paid_at: paidAt });
+    return { updated: true, row: { ...data, status: "confirmed", payment_ref: paymentRef, paid_at: paidAt } };
+  });
   /* Ngayon lang na-confirm (hindi ang pangalawang tawag ng webhook/return):
      abisuhan ang phone ng member (pagkatapos ng sagot — tingnan ang push.ts). */
-  if (updated.rowsAffected > 0 && row) {
-    const reservation = toReservation(row);
+  if (result.updated && result.row) {
+    const reservation = toReservation(result.row);
     notifyConfirmed(reservation);
     emailGuest(confirmedEmail(reservation));
   }
-  return row?.status === "confirmed";
+  return result.row?.status === "confirmed";
 }

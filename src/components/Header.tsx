@@ -804,7 +804,6 @@ export default function Header() {
               maxHeight: "none",
               objectFit: "contain",
             }}
-            className="drop-shadow-[0_3px_12px_rgba(0,0,0,0.55)]"
           />
         </Link>
 
@@ -920,7 +919,7 @@ export default function Header() {
           /* Ginto pa rin (#e2c77a), pero may mas madilim na gintong border
              (#b8963f) at mas malakas na anino ngayon — para humiwalay ito sa
              maliwanag na langit ng hero kung saan halos di-mahalata dati. */
-          className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-[#b8963f] bg-[#e2c77a] px-7 py-3 text-[11px] font-bold uppercase tracking-[0.08em] text-[#2e5126] shadow-[0_10px_26px_rgba(0,0,0,0.34)] transition duration-200 hover:border-[#c5a35c] hover:bg-[#efd99b] hover:shadow-[0_12px_30px_rgba(0,0,0,0.4)] xl:px-8 xl:py-3.5 xl:text-[11px]"
+          className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-[#b8963f] bg-[#e2c77a] px-7 py-3 text-[11px] font-bold uppercase tracking-[0.08em] text-[#2e5126] transition duration-200 hover:border-[#c5a35c] hover:bg-[#efd99b] xl:px-8 xl:py-3.5 xl:text-[11px]"
         >
           {/* NAKATAGO ANG ICON SA IBABA NG `xl`. Nasa gitna ng screen ang
               nav at naka-angkla sa dalawang gilid ang marka at ito, kaya

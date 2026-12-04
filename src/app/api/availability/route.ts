@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { saveAvailabilityRequest, type AvailabilityInput } from "@/lib/inquiries-db";
 
-/* Kailangan ng `@libsql/client` ang Node runtime — hindi ito tumatakbo sa edge. */
+/* Kailangan ng `firebase-admin` ang Node runtime — hindi ito tumatakbo sa edge. */
 export const runtime = "nodejs";
 
 /**

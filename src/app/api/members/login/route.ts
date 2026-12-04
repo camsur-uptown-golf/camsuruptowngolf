@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { authenticate } from "@/lib/members-db";
 import { clearFailures, isLockedOut, recordFailure, startMemberSession } from "@/lib/member-session";
 
-/* Kailangan ng `@libsql/client` ang Node runtime — hindi ito tumatakbo sa edge. */
+/* Kailangan ng `firebase-admin` ang Node runtime — hindi ito tumatakbo sa edge. */
 export const runtime = "nodejs";
 
 /**

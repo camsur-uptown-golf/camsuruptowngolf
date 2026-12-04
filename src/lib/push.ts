@@ -1,4 +1,3 @@
-import type { Client } from "@libsql/client";
 import { after } from "next/server";
 import { db } from "@/lib/db";
 import type { Reservation } from "@/lib/reservations-db";
@@ -8,52 +7,31 @@ import type { Reservation } from "@/lib/reservations-db";
  * (https://exp.host) — walang sariling susi ng Apple/Google na kailangan dito;
  * ang Expo ang naghahatid sa APNs at FCM.
  *
- * Ang bawat phone na naka-sign-in ay may hilera sa `app_push_tokens`. Iisang
+ * Ang bawat phone na naka-sign-in ay may document sa `app_push_tokens`. Iisang
  * token, iisang member: kapag nag-sign-in ang iba sa parehong phone, sa kanya
  * na ang token. Binubura ang token kapag sinabi ng Expo na hindi na ito
  * rehistrado (na-uninstall ang app).
  *
  * Ang admin (admin-camsuruptowngolf) ay nagpapadala rin dito para sa mga
- * bagong event at offer — kapareho ng schema sa ibaba ang inaasahan nito.
+ * bagong event at offer — kapareho ng mga field sa ibaba ang inaasahan nito.
  */
 
-const SCHEMA = `CREATE TABLE IF NOT EXISTS app_push_tokens (
-  token       TEXT    PRIMARY KEY,
-  member_id   INTEGER NOT NULL,
-  platform    TEXT    NOT NULL,
-  updated_at  TEXT    NOT NULL
-)`;
+/* Firestore: `app_push_tokens/{token}` — member_id, platform, updated_at.
+   Ang token mismo ang ID ng document, kaya iisa lang bawat phone. */
+const tokens = () => db().collection("app_push_tokens");
 
-let ready: Promise<void> | null = null;
-
-async function connection(): Promise<Client> {
-  const client = db("members");
-  ready ??= client
-    .batch([SCHEMA, "CREATE INDEX IF NOT EXISTS app_push_tokens_member ON app_push_tokens(member_id)"], "write")
-    .then(() => undefined)
-    .catch((error) => {
-      ready = null;
-      throw error;
-    });
-  await ready;
-  return client;
-}
+/* Ang "/" ay bawal sa ID ng document; wala nito sa Expo token, pero sigurado. */
+const tokenDoc = (token: string) => tokens().doc(token.replace(/\//g, "_"));
 
 /** Hugis ng Expo push token: `ExponentPushToken[…]` o `ExpoPushToken[…]`. */
 export const isExpoPushToken = (token: string) => /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,}\]$/.test(token);
 
 export async function savePushToken(memberId: number, token: string, platform: string): Promise<void> {
-  const client = await connection();
-  await client.execute({
-    sql: `INSERT INTO app_push_tokens (token, member_id, platform, updated_at) VALUES (?, ?, ?, ?)
-          ON CONFLICT(token) DO UPDATE SET member_id = excluded.member_id, platform = excluded.platform, updated_at = excluded.updated_at`,
-    args: [token, memberId, platform, new Date().toISOString()],
-  });
+  await tokenDoc(token).set({ token, member_id: memberId, platform, updated_at: new Date().toISOString() });
 }
 
 export async function deletePushToken(token: string): Promise<void> {
-  const client = await connection();
-  await client.execute({ sql: "DELETE FROM app_push_tokens WHERE token = ?", args: [token] });
+  await tokenDoc(token).delete();
 }
 
 type PushMessage = { title: string; body: string; url?: string };
@@ -61,9 +39,11 @@ type PushMessage = { title: string; body: string; url?: string };
 /** Ipinapadala sa bawat phone ng member. Hindi kailanman nagtatapon ng error. */
 export async function sendToMember(memberId: number, message: PushMessage): Promise<void> {
   try {
-    const client = await connection();
-    const result = await client.execute({ sql: "SELECT token FROM app_push_tokens WHERE member_id = ?", args: [memberId] });
-    await sendPush(result.rows.map((row) => String(row.token)), message);
+    const snap = await tokens().where("member_id", "==", memberId).get();
+    await sendPush(
+      snap.docs.map((doc) => String(doc.get("token") ?? doc.id)),
+      message,
+    );
   } catch (error) {
     console.warn("[push] hindi naipadala:", error instanceof Error ? error.message : error);
   }
